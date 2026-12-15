@@ -42,22 +42,16 @@ with DAG(
         db = PostgresHook(postgres_conn_id=postgresConnId)
         conn = db.get_conn()
         
-        sql = 'REFRESH MATERIALIZED VIEW webmap.species_stat'
+        # CONCURRENTLY keeps the view readable while it refreshes. It needs the
+        # unique index species_stat_tree_id_uidx on webmap.species_stat (tree_id).
+        sql = 'REFRESH MATERIALIZED VIEW CONCURRENTLY webmap.species_stat'
 
-        try:
-            # Setup the cursor to execute SQL statements
-            cur = conn.cursor()
-
-            # Execute the SQL statement
-            cur.execute(sql)
-
-            # Close the connection
-            cur.close()
-
-            conn.commit()
-
-        except (Exception, psycopg.DatabaseError) as error:
-            print(error)
+        # No try/except: an error must fail the task, so that
+        # on_failure_callback sends the alert.
+        cur = conn.cursor()
+        cur.execute(sql)
+        cur.close()
+        conn.commit()
 
     task = PythonOperator(
         task_id='refresh_webmap_species_stat',
